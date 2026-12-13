@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f4f7fb" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#101827" media="(prefers-color-scheme: dark)">
   <meta name="color-scheme" content="light dark">
-  <meta name="edoglo-build" content="2026-12-13-survey-history">
+  <meta name="edoglo-build" content="2026-12-13-full-position-editor">
   <title>Edoglò CRM</title>
   <style>
     :root{
@@ -2059,6 +2059,26 @@ function technicianNewClient(){
   };
 }
 
+function bindMeasureEditors(rows,appointmentId,sessionId){
+ document.querySelectorAll("[data-edit-measure]").forEach(b=>b.onclick=()=>{
+  const r=rows.find(x=>x.id===b.dataset.editMeasure);if(!r)return;
+  const fields={position_name:"Posizione",room:"Ambiente",product_type:"Prodotto",width_mm:"Larghezza mm",height_mm:"Altezza mm",quantity:"Quantità",opening_type:"Tipologia apertura",opening_direction:"Verso apertura",profile:"Profilo",product_color:"Colore prodotto",frame_color:"Colore telaio",glass_spec:"Vetro",handle_color:"Maniglia",product_detail:"Dettagli",mosquito_net:"Zanzariera",roller_shutter:"Tapparella",roller_shutter_control:"Comando tapparella",roller_shutter_color:"Colore tapparella",persiana:"Persiana",cassonetto:"Cassonetto",monoblocco:"Monoblocco",sill:"Soglia",installation_type:"Posa",wall_thickness_mm:"Spessore muro mm",notes:"Note tecniche"};
+  const numeric=["width_mm","height_mm","quantity","wall_thickness_mm"];
+  shell('<div class="section">Modifica posizione · '+esc(r.position_name||"")+'</div><form id="editFullMeasure" class="card"><div class="measure-grid">'+Object.entries(fields).map(([k,label])=>'<div class="field"><label>'+esc(label)+'</label>'+(k==="notes"?'<textarea name="'+k+'">'+esc(r[k]??"")+'</textarea>':'<input name="'+k+'" '+(numeric.includes(k)?'type="number" min="'+(k==="quantity"?1:0)+'" step="1"':'type="text"')+' value="'+esc(r[k]??"")+'">')+'</div>').join("")+'</div><div class="row"><button class="btn primary" type="submit">Salva modifiche</button><button class="btn ghost" type="button" id="cancelFullMeasure">Annulla</button></div></form>');
+  document.querySelector("#cancelFullMeasure").onclick=()=>measurementsView(appointmentId,sessionId);
+  document.querySelector("#editFullMeasure").onsubmit=async e=>{
+   e.preventDefault();const form=e.currentTarget,btn=form.querySelector('[type="submit"]');const patch={};
+   for(const [k,v] of new FormData(form)){const value=numeric.includes(k)?(v===""?null:Number(v)):v;if(String(value??"")!==String(r[k]??""))patch[k]=value;}
+   if(!Object.keys(patch).length)return measurementsView(appointmentId,sessionId);
+   if("quantity" in patch&&!(patch.quantity>0))return alert("Quantità non valida");
+   btn.disabled=true;
+   const {data,error}=await sb.from("appointment_measurements").update(patch).eq("id",r.id).eq("session_id",sessionId).select("id").single();
+   if(error||!data){btn.disabled=false;return alert("Modifica non confermata: "+(error?.message||"nessuna posizione aggiornata"));}
+   measurementsView(appointmentId,sessionId);
+  };
+ });
+}
+
 async function measurementsView(appointmentId,sessionId=null){
   const a=appts.find(x=>x.id===appointmentId);
   if(!a) return;
@@ -2123,9 +2143,10 @@ async function measurementsView(appointmentId,sessionId=null){
       ${measurementQualityHtml(rows)}
       ${photoPanelMarkup(profile.role!=="technician")}
       <div class="section">Posizioni già salvate</div>
-      ${rows.length?rows.map((r,i)=>`<div class="measure-card"><div class="name">Pos. ${i+1} · ${esc(r.product_type||"Rilievo")}</div><div class="meta">${esc(r.room||"")} · ${esc(r.product_color||"")}</div><div class="measure-value">${r.width_mm||"—"} × ${r.height_mm||"—"} mm</div></div>`).join(""):'<div class="card">Nessuna posizione salvata.</div>'}
+      ${rows.length?rows.map((r,i)=>`<div class="measure-card"><div class="name">Pos. ${i+1} · ${esc(r.product_type||"Rilievo")}</div><div class="meta">${esc(r.room||"")} · ${esc(r.product_color||"")}</div><div class="measure-value">${r.width_mm||"—"} × ${r.height_mm||"—"} mm</div><button class="btn primary" data-edit-measure="${esc(r.id)}">Apri / modifica posizione</button></div>`).join(""):'<div class="card">Nessuna posizione salvata.</div>'}
     `);
     initAppointmentPhotos(appointmentId,current.id,rows);
+    bindMeasureEditors(rows,appointmentId,current.id);
     let chosen="";
     document.querySelectorAll("[data-product]").forEach(b=>b.onclick=()=>{
       document.querySelectorAll("[data-product]").forEach(x=>x.classList.remove("active"));
@@ -2357,27 +2378,7 @@ async function measurementsView(appointmentId,sessionId=null){
     measurementsView(appointmentId,current.id);
   };
 
-  document.querySelectorAll("[data-edit-measure]").forEach(b=>b.onclick=async()=>{
-    const r=rows.find(x=>x.id===b.dataset.editMeasure);
-    if(!r) return;
-    const width=prompt("Larghezza in mm:",r.width_mm??"");
-    if(width===null) return;
-    const height=prompt("Altezza in mm:",r.height_mm??"");
-    if(height===null) return;
-    const qty=prompt("Quantità:",r.quantity??1);
-    if(qty===null) return;
-    const notes=prompt("Note tecniche:",r.notes??"");
-    if(notes===null) return;
-    const patch={
-      width_mm:width?Number(width):null,
-      height_mm:height?Number(height):null,
-      quantity:Number(qty||1),
-      notes
-    };
-    const {error}=await sb.from("appointment_measurements").update(patch).eq("id",r.id);
-    if(error) return alert(error.message);
-    measurementsView(appointmentId,current.id);
-  });
+  bindMeasureEditors(rows,appointmentId,current.id);
 
   document.querySelectorAll("[data-del-measure]").forEach(b=>b.onclick=async()=>{
     if(!confirm("Eliminare questa misura?")) return;
