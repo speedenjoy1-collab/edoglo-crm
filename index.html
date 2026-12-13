@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f4f7fb" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#101827" media="(prefers-color-scheme: dark)">
   <meta name="color-scheme" content="light dark">
-  <meta name="edoglo-build" content="2026-12-13-full-position-editor">
+  <meta name="edoglo-build" content="2026-12-13-print-survey">
   <title>Edoglò CRM</title>
   <style>
     :root{
@@ -1508,6 +1508,11 @@ async function quoteDetail(leadId,appointmentId=null,sessionId=null){
     "<div class=\"row\" style=\"margin-top:14px\"><button class=\"btn ghost\" id=\"backQuotes\">← Preventivi</button><button class=\"btn primary\" id=\"editMeasures\">Modifica / aggiungi al rilievo</button>"+(l.quote_status==="to_prepare"?"<button class=\"btn ok\" id=\"markSent\">Segna preventivo inviato</button>":"")+"</div>");
   document.querySelectorAll("[data-survey-visit]").forEach(b=>b.onclick=()=>quoteDetail(leadId,b.dataset.surveyVisit));
   document.querySelectorAll("[data-survey-session]").forEach(b=>b.onclick=()=>quoteDetail(leadId,a.id,b.dataset.surveySession));
+  const printBtn=document.createElement("button");printBtn.className="btn primary";printBtn.textContent="Stampa / salva PDF rilievo";document.querySelector("#editMeasures").after(printBtn);
+  printBtn.onclick=()=>{
+    const w=window.open("","_blank");if(!w)return alert("Consenti le finestre popup per stampare.");
+    w.document.write('<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Rilievo tecnico - '+esc(l.full_name)+'</title><style>body{font:13px Arial;color:#222;margin:24px}h1{font-size:22px}.measure-card{border:1px solid #bbb;padding:12px;margin:10px 0;break-inside:avoid}.name{font-weight:bold}.measure-value{font-size:17px;font-weight:bold;margin:8px 0}.outcome-box{white-space:pre-wrap;margin:8px 0}.position-number{display:none}@page{margin:15mm}</style></head><body><h1>EDOGLÒ INFISSI – ANSI SRL</h1><h2>Scheda tecnica rilievo</h2><p>Cliente: '+esc(l.full_name)+'<br>Data: '+esc(fmt(a.starts_at))+'<br>Sessione: '+esc(ref.session_type+" / "+ref.status)+'</p><p>Quote in millimetri. Verificare misure, aperture e specifiche prima della produzione.</p>'+measurementQualityHtml(rows)+(rows||[]).map(measurementSummaryCard).join("")+'</body></html>');w.document.close();w.focus();w.print();
+  };
   initAppointmentPhotos(a.id,ref.id,rows);
   document.querySelector("#backQuotes").onclick=()=>{view="quotes";render();};
   document.querySelector("#editMeasures").onclick=()=>measurementsView(a.id,ref.id);
