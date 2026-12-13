@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f4f7fb" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#101827" media="(prefers-color-scheme: dark)">
   <meta name="color-scheme" content="light dark">
-  <meta name="edoglo-build" content="2026-12-13-manual-survey">
+  <meta name="edoglo-build" content="2026-12-13-survey-history">
   <title>Edoglò CRM</title>
   <style>
     :root{
@@ -1487,23 +1487,27 @@ function measurementSummaryCard(r,i){
   if(r.wall_thickness_mm) lines.push("<b>Spessore muro:</b> "+r.wall_thickness_mm+" mm");
   return "<div class=\"measure-card\"><div class=\"position-head\"><div><div class=\"name\">"+esc(r.position_name||("Pos. "+(i+1)))+" · "+esc(r.product_type||"Rilievo")+"</div><div class=\"meta\">"+esc(r.room||"Ambiente non indicato")+"</div></div><div class=\"position-number\">"+(i+1)+"</div></div><div class=\"measure-value\">"+(r.width_mm||"—")+" × "+(r.height_mm||"—")+" mm · Q.tà "+(r.quantity||1)+"</div>"+(lines.length?"<div class=\"outcome-box\">"+lines.join("<br>")+"</div>":"")+(r.notes?"<div class=\"outcome-box\"><b>Note tecniche</b>"+esc(r.notes)+"</div>":"")+"</div>";
 }
-async function quoteDetail(leadId){
+async function quoteDetail(leadId,appointmentId=null,sessionId=null){
   const l=leads.find(x=>x.id===leadId);
   if(!l) return;
-  const a=appts.find(x=>x.lead_id===leadId);
+  const visits=appts.filter(x=>x.lead_id===leadId).sort((a,b)=>new Date(b.starts_at)-new Date(a.starts_at));
+  const a=visits.find(x=>x.id===appointmentId)||visits[0];
   if(!a) return alert("Nessun rilievo collegato a questo cliente.");
   const {data:sessions,error:se}=await sb.from("measurement_sessions").select("*").eq("appointment_id",a.id).order("visit_number",{ascending:false});
   if(se) return alert(se.message);
-  const ref=sessions.find(s=>s.is_reference)||sessions.find(s=>s.status==="saved")||sessions[0];
+  const ref=sessions.find(s=>s.id===sessionId)||sessions.find(s=>s.is_reference)||sessions.find(s=>s.status==="saved")||sessions[0];
   if(!ref) return alert("Nessun rilievo disponibile.");
   const {data:rows,error}=await sb.from("appointment_measurements").select("*").eq("session_id",ref.id).order("created_at",{ascending:true});
   if(error) return alert(error.message);
   shell("<div class=\"section\">Scheda rilievo / preventivo</div>"+
     "<div class=\"card\"><div class=\"name\">"+esc(l.full_name)+"</div><div class=\"meta\">"+esc([l.address,l.city,l.province].filter(Boolean).join(", "))+"</div><div class=\"meta\">"+esc(l.phone||"")+(l.email?" · "+esc(l.email):"")+"</div>"+(l.request?"<div class=\"outcome-box\"><b>Richiesta cliente</b>"+esc(l.request)+"</div>":"")+"</div>"+
     "<div class=\"card\"><div class=\"name\">Rilievo tecnico</div><div class=\"meta\">Tecnico: "+esc(a.technician_name||"Antonio")+" · "+(a.starts_at?fmt(a.starts_at):"")+"</div>"+(a.outcome_notes?"<div class=\"outcome-box\"><b>Esito / note tecnico</b>"+esc(a.outcome_notes)+"</div>":"")+"</div>"+
+    '<div class="card"><b>Tutti i sopralluoghi</b><div class="row">'+visits.map(v=>'<button class="btn '+(v.id===a.id?'primary':'ghost')+'" data-survey-visit="'+esc(v.id)+'">'+esc(fmt(v.starts_at))+'</button>').join("")+'</div><b>Sessioni del sopralluogo</b><div class="row">'+sessions.map(v=>'<button class="btn '+(v.id===ref.id?'primary':'ghost')+'" data-survey-session="'+esc(v.id)+'">'+esc(v.session_type+" · "+v.status+" · "+v.visit_number)+'</button>').join("")+'</div></div>'+
     measurementQualityHtml(rows)+photoPanelMarkup(true)+
     "<div class=\"section\">Posizioni rilevate</div>"+(rows&&rows.length?rows.map(measurementSummaryCard).join(""):"<div class=\"card\">Nessuna posizione salvata.</div>")+
     "<div class=\"row\" style=\"margin-top:14px\"><button class=\"btn ghost\" id=\"backQuotes\">← Preventivi</button><button class=\"btn primary\" id=\"editMeasures\">Modifica / aggiungi al rilievo</button>"+(l.quote_status==="to_prepare"?"<button class=\"btn ok\" id=\"markSent\">Segna preventivo inviato</button>":"")+"</div>");
+  document.querySelectorAll("[data-survey-visit]").forEach(b=>b.onclick=()=>quoteDetail(leadId,b.dataset.surveyVisit));
+  document.querySelectorAll("[data-survey-session]").forEach(b=>b.onclick=()=>quoteDetail(leadId,a.id,b.dataset.surveySession));
   initAppointmentPhotos(a.id,ref.id,rows);
   document.querySelector("#backQuotes").onclick=()=>{view="quotes";render();};
   document.querySelector("#editMeasures").onclick=()=>measurementsView(a.id,ref.id);
@@ -1742,6 +1746,7 @@ function leadDetail(id){
      <div class="crm-info-row"><span>Indirizzo</span><strong>${esc(address||"Da completare")}</strong></div></section>
      <section class="crm-light-panel"><h3>Richiesta</h3><p class="crm-detail-text">${esc(l.request||l.request_summary||"Nessun dettaglio registrato.")}</p></section>
    </div>
+   <section class="crm-light-panel"><h3>Rilievi tecnici</h3>${previous.map(a=>`<button class="btn ghost" data-client-survey="${esc(a.id)}">Apri rilievo · ${esc(fmt(a.starts_at))}</button>`).join(" ")||"Nessun sopralluogo"}</section>
    <section class="crm-light-panel"><h3>Appuntamenti e storico <span class="crm-soft-count">${previous.length}</span></h3>${history}</section>
    <details class="crm-client-advanced" ${l.status==="callback"?"open":""}><summary>Richiami ed esiti commerciali</summary>
      ${callbackEditor(l)}
@@ -1752,6 +1757,7 @@ function leadDetail(id){
  </div>`);
  document.querySelector("#backClients").onclick=()=>{view="leads";render()};
  document.querySelector("#schedule").onclick=()=>apptForm(l);
+ document.querySelectorAll("[data-client-survey]").forEach(b=>b.onclick=()=>quoteDetail(id,b.dataset.clientSurvey));
  document.querySelectorAll("[data-purpose]").forEach(b=>b.onclick=()=>apptForm(l,b.dataset.purpose));
  document.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>editAppt(b.dataset.edit));
  const dl=document.querySelector("#deleteLead");if(dl)dl.onclick=()=>deleteLead(id);
